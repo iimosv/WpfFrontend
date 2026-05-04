@@ -7,6 +7,7 @@ using WeighBridge.Services.Interfaces;
 using WeighBridge.Services.Mock;
 using WeighBridge.ViewModels;
 using WeighBridge.Views.Windows;
+using WeighBridge.Repositories.Api;
 
 //namespace WeighBridge
 //{
@@ -44,7 +45,7 @@ namespace WeighBridge
         public static UserModel LoggedInUser { get; set; } = null!;
         public static IServiceProvider ServiceProvider { get; private set; } = null!;
 
-        private const bool USE_MOCK = true;
+        private const bool USE_MOCK = false;
 
         // public static UserModel LoggedInUser { get; set; } = null!;
         //public static IServiceProvider ServiceProvider { get; private set; } = null!;
@@ -90,6 +91,12 @@ namespace WeighBridge
                 services.AddSingleton<IWeighmentRepository, MockWeighmentRepository>();
                 services.AddSingleton<IZodiacService, MockZodiacService>();
                 services.AddSingleton<ITOSRepository, MockTOSRepository>();
+            }
+            else
+            {
+                services.AddSingleton<IWeighmentRepository, ApiWeighmentRepository>();
+                services.AddSingleton<IZodiacService, MockZodiacService>(); // Zodiac via backend
+                services.AddSingleton<ITOSRepository, MockTOSRepository>(); // TOS via backend
             }
 
             ServiceProvider = services.BuildServiceProvider();

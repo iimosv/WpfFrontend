@@ -32,12 +32,11 @@ namespace WeighBridge
         // ── Static constructor — runs once at app startup ─────
         static ServiceLocator()
         {
-            // ↓ MOCK — replace these with real implementations
-            WeighmentService = new MockWeighmentService();
+            // ↓ MOCK — gardé pour VGM et Hardware pour l'instant
+            WeighmentService = new ApiWeighmentService();
             VGMService = new MockVGMService();
             HardwareService = new MockHardwareService();
         }
-
         // ── Optional: allow runtime re-registration ───────────
         public static void Register<T>(T instance)
         {

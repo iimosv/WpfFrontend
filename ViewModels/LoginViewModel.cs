@@ -1,9 +1,11 @@
 using Microsoft.Extensions.DependencyInjection;
+using System.Net.Http.Json;
 using WeighBridge.Models;
 using WeighBridge.Repositories.Interfaces;
 using WeighBridge.Services.Interfaces;
 using WeighBridge.ViewModels.Base;
 using WeighBridge.Views.Windows;
+using System.Net.Http.Json;
 
 namespace WeighBridge.ViewModels
 {
@@ -84,52 +86,70 @@ namespace WeighBridge.ViewModels
         }
 
         // ── Logic ───────────────────────────────────────────────
-        private void ExecuteLogin(object? _)
+        private async void ExecuteLogin(object? _)
         {
             ErrorMessage = null;
+            IsBusy = true;
 
             if (string.IsNullOrWhiteSpace(OperatorId) || string.IsNullOrWhiteSpace(Password))
             {
                 ErrorMessage = "Please enter Operator ID and Password.";
+                IsBusy = false;
                 return;
             }
 
-            // Demo credentials
-            bool valid = (OperatorId == "operator"      && Password == "operator123")  ||
-                         (OperatorId == "commercial"    && Password == "commercial123") ||
-                         (OperatorId == "admin"         && Password == "admin123");
-
-            if (!valid)
+            try
             {
-                ErrorMessage = "Invalid credentials. Try: operator / operator123";
-                return;
+                using var http = new System.Net.Http.HttpClient();
+                var response = await http.PostAsJsonAsync(
+                    "http://localhost:5101/api/auth/login",
+                    new { username = OperatorId, password = Password }
+                );
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    ErrorMessage = "Invalid credentials.";
+                    IsBusy = false;
+                    return;
+                }
+
+                var result = await response.Content.ReadFromJsonAsync<LoginResult>();
+                AppState.Token = result!.Token;
+
+                var user = new UserModel
+                {
+                    OperatorId = OperatorId,
+                    FullName = result.FullName,
+                    Initials = result.FullName.Length >= 2
+                                    ? result.FullName.Substring(0, 2).ToUpper()
+                                    : "??",
+                    Role = SelectedRole,
+                    Shift = SelectedShift
+                };
+
+                App.LoggedInUser = user;
+
+                var main = new MainWindow(
+                    user,
+                    App.ServiceProvider!.GetRequiredService<IWeighmentRepository>(),
+                    App.ServiceProvider!.GetRequiredService<IZodiacService>(),
+                    App.ServiceProvider!.GetRequiredService<ITOSRepository>()
+                );
+
+                System.Windows.Application.Current.MainWindow = main;
+                main.Show();
+
+                foreach (System.Windows.Window w in System.Windows.Application.Current.Windows)
+                    if (w is LoginWindow lw) { lw.Close(); break; }
             }
-
-            var user = new UserModel
+            catch
             {
-                OperatorId = OperatorId,
-                FullName   = BuildFullName(OperatorId),
-                Initials   = BuildInitials(OperatorId),
-                Role       = SelectedRole,
-                Shift      = SelectedShift
-            };
-
-            // ── Store user + open MainWindow with services ────────
-            App.LoggedInUser = user;
-
-            var main = new MainWindow(
-                user,
-                App.ServiceProvider!.GetRequiredService<IWeighmentRepository>(),
-                App.ServiceProvider!.GetRequiredService<IZodiacService>(),
-                App.ServiceProvider!.GetRequiredService<ITOSRepository>()
-            );
-
-            System.Windows.Application.Current.MainWindow = main;
-            main.Show();
-
-            // Close LoginWindow
-            foreach (System.Windows.Window w in System.Windows.Application.Current.Windows)
-                if (w is LoginWindow lw) { lw.Close(); break; }
+                ErrorMessage = "Impossible de joindre le serveur. Vérifiez que le backend tourne.";
+            }
+            finally
+            {
+                IsBusy = false;
+            }
         }
 
         private static string BuildFullName(string id) => id switch

@@ -1,5 +1,8 @@
 using WeighBridge.Models;
 using WeighBridge.ViewModels.Base;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
 
 namespace WeighBridge.ViewModels
 {
@@ -173,6 +176,7 @@ namespace WeighBridge.ViewModels
                     Stage = "TERMIN";
                     Status = $"net : {NetWeight:F1} t";//Status = $"CTN1 net : {NetWeightCtn1:F2} t  |  CTN2 net : {NetWeightCtn2:F2} t";
                     SingleModeStep = 3;
+                    _ = SaveToBackendAsync();
                     break;
             }
 
@@ -230,6 +234,7 @@ namespace WeighBridge.ViewModels
                     Stage = "TERMINÉ";
                     Status = $"CTN1 net : {NetWeightCtn1:F2} t  |  CTN2 net : {NetWeightCtn2:F2} t";
                     Dual20Step = 4;
+                    _ = SaveToBackendAsync();
                     break;
             }
 
@@ -304,6 +309,33 @@ namespace WeighBridge.ViewModels
                 $"Print {type} Ticket",
                 System.Windows.MessageBoxButton.OK,
                 System.Windows.MessageBoxImage.Information);
+        }
+        private async Task SaveToBackendAsync()
+        {
+            try
+            {
+                using var http = new HttpClient();
+                http.DefaultRequestHeaders.Authorization =
+                    new AuthenticationHeaderValue("Bearer", AppState.Token);
+
+                var payload = new
+                {
+                    plateNumber = VehicleNumber,
+                    driverName = DriverName,
+                    operationType = WeighmentType,
+                    containerNumber = ContainerNumber,
+                    containerNumber2 = ContainerNumber2,
+                    material = Material,
+                    grossWeight = GrossWeight * 1000,  // MT → kg
+                    tareWeight = TareWeight * 1000,
+                    netWeightCtn1 = NetWeightCtn1 * 1000,
+                    netWeightCtn2 = NetWeightCtn2 * 1000,
+                    isDualContainer = IsDual20Mode
+                };
+
+                await http.PostAsJsonAsync("http://localhost:5101/api/dual-container/start", payload);
+            }
+            catch { /* log silently */ }
         }
 
         public string WeighmentType
