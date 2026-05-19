@@ -3,6 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:converters="clr-namespace:WeighBridge.Helpers"
+             
              mc:Ignorable="d"
              d:DesignHeight="800" d:DesignWidth="1000"
              Background="#F4F6F9">
@@ -61,7 +63,7 @@
         </Style>
 
         <!-- ── ComboBox style ── -->
-        
+
 
         <!-- ── Button base ── -->
         <Style x:Key="BtnBase" TargetType="Button">
@@ -123,6 +125,7 @@
         </Style>
 
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+        <converters:InverseBoolConverter x:Key="InverseBool"/>
 
     </UserControl.Resources>
 
@@ -599,13 +602,15 @@
                     </Border>
 
                     <!-- Informations opération -->
+                    <!-- Informations opération -->
                     <Border Style="{StaticResource Card}" Margin="0,0,0,14">
                         <StackPanel>
                             <TextBlock Text="Operator information"
-                                   FontSize="14" FontWeight="SemiBold"
-                                   Foreground="{StaticResource TextPrimary}"
-                                   Margin="0,0,0,12"/>
+                   FontSize="14" FontWeight="SemiBold"
+                   Foreground="{StaticResource TextPrimary}"
+                   Margin="0,0,0,12"/>
 
+                            <!-- Ligne 1 : Type | N° Véhicule + Vérifier | Chauffeur -->
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -614,24 +619,149 @@
                                     <ColumnDefinition Width="16"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
+
+                                <!-- Type — read only après autorisation -->
                                 <StackPanel Grid.Column="0">
                                     <TextBlock Text="Type" Style="{StaticResource FieldLabel}"/>
-                                    <ComboBox 
-                                              ItemsSource="{Binding WeighmentTypes}"
-                                              SelectedItem="{Binding WeighmentType}"/>
+                                    <ComboBox ItemsSource="{Binding WeighmentTypes}"
+                          SelectedItem="{Binding WeighmentType}"
+                          IsEnabled="{Binding IsAuthorized, 
+                              Converter={StaticResource InverseBool}}"/>
                                 </StackPanel>
+
+                                <!-- N° Véhicule + bouton Vérifier -->
                                 <StackPanel Grid.Column="2">
                                     <TextBlock Text="N° Véhicule*" Style="{StaticResource FieldLabel}"/>
-                                    <TextBox Style="{StaticResource Field}"
-                                         Text="{Binding VehicleNumber, UpdateSourceTrigger=PropertyChanged}"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Grid.Column="0"
+                             Style="{StaticResource Field}"
+                             Text="{Binding VehicleNumber, 
+                                 UpdateSourceTrigger=PropertyChanged}"
+                             IsEnabled="{Binding IsAuthorized, 
+                                Converter={StaticResource InverseBool}}"/>
+                                        <Button Grid.Column="2"
+                            Height="34" Padding="10,0"
+                            FontSize="12" FontWeight="SemiBold"
+                            Foreground="White" BorderThickness="0" Cursor="Hand"
+                            Command="{Binding CheckAuthorizationCommand}">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource BtnBase}">
+                                                    <Setter Property="Background" Value="#0288D1"/>
+                                                    <Setter Property="Content" Value="Vérifier"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsCheckingAuth}" Value="True">
+                                                            <Setter Property="Content" Value="…"/>
+                                                            <Setter Property="Background" Value="#78909C"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+                                    </Grid>
                                 </StackPanel>
+
+                                <!-- Chauffeur — rempli par Zodiac -->
                                 <StackPanel Grid.Column="4">
                                     <TextBlock Text="Chauffeur*" Style="{StaticResource FieldLabel}"/>
                                     <TextBox Style="{StaticResource Field}"
-                                         Text="{Binding DriverName, UpdateSourceTrigger=PropertyChanged}"/>
+                         Text="{Binding DriverName, UpdateSourceTrigger=PropertyChanged}"
+                         IsReadOnly="{Binding IsAuthorized}"/>
                                 </StackPanel>
                             </Grid>
 
+                            <!-- Ligne Client -->
+                            <Grid Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="16"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="Client*" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox Style="{StaticResource Field}"
+                         Text="{Binding ClientName, UpdateSourceTrigger=PropertyChanged}"
+                         IsReadOnly="{Binding IsAuthorized}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Société" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox Style="{StaticResource Field}"
+                         Text="{Binding CompanyName, UpdateSourceTrigger=PropertyChanged}"
+                         IsReadOnly="True"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- ── Bandeau Zodiac Authorization ── -->
+                            <Border Margin="0,10,0,0" Padding="12,8" CornerRadius="6"
+                Visibility="{Binding IsAuthStatusVisible, 
+                    Converter={StaticResource BoolToVisibility}}">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background"    Value="#1B2E1B"/>
+                                        <Setter Property="BorderBrush"   Value="#4CAF50"/>
+                                        <Setter Property="BorderThickness" Value="1"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsAuthorized}" Value="False">
+                                                <Setter Property="Background"    Value="#2E1B1B"/>
+                                                <Setter Property="BorderBrush"   Value="#EF5350"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock VerticalAlignment="Center" Margin="0,0,8,0" FontSize="14">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="✔"/>
+                                                <Setter Property="Foreground" Value="#4CAF50"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsAuthorized}" Value="False">
+                                                        <Setter Property="Text" Value="✖"/>
+                                                        <Setter Property="Foreground" Value="#EF5350"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding AuthStatus}"
+                           FontSize="13" FontWeight="SemiBold"
+                           VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="#4CAF50"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsAuthorized}" Value="False">
+                                                        <Setter Property="Foreground" Value="#EF5350"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+
+                                    <!-- Infos Zodiac (visibles seulement si autorisé) -->
+                                    <StackPanel Orientation="Horizontal"
+                            Visibility="{Binding IsAuthorized, 
+                                Converter={StaticResource BoolToVisibility}}"
+                            Margin="20,0,0,0">
+                                        <TextBlock Text="{Binding CompanyName}" 
+                               Foreground="#90A4AE" FontSize="12"
+                               VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                        <TextBlock Text="{Binding BookingNumber}" 
+                               Foreground="#90A4AE" FontSize="12"
+                               VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                        <TextBlock Foreground="#90A4AE" FontSize="12" VerticalAlignment="Center">
+                        <Run Text="Tare Zodiac : "/>
+                        <Run Text="{Binding ZodiacTareWeight, StringFormat='{}{0:N0} kg'}"/>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Ligne 2 : Conteneur | Conteneur2 | Material -->
                             <Grid Margin="0,10,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -655,20 +785,22 @@
                                         </TextBlock.Style>
                                     </TextBlock>
                                     <TextBox Style="{StaticResource Field}"
-                                         Text="{Binding ContainerNumber, UpdateSourceTrigger=PropertyChanged}"/>
+                         Text="{Binding ContainerNumber, UpdateSourceTrigger=PropertyChanged}"
+                         IsReadOnly="{Binding IsAuthorized}"/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="2"
-                                        Visibility="{Binding IsDual20Mode, Converter={StaticResource BoolToVisibility}}">
+                        Visibility="{Binding IsDual20Mode, 
+                            Converter={StaticResource BoolToVisibility}}">
                                     <TextBlock Text="N° Container 2*" Style="{StaticResource FieldLabel}"/>
                                     <TextBox Style="{StaticResource Field}"
-                                         Text="{Binding ContainerNumber2, UpdateSourceTrigger=PropertyChanged}"/>
+                         Text="{Binding ContainerNumber2, UpdateSourceTrigger=PropertyChanged}"/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="4">
                                     <TextBlock Text="Material*" Style="{StaticResource FieldLabel}"/>
                                     <TextBox Style="{StaticResource Field}"
-                                         Text="{Binding Material, UpdateSourceTrigger=PropertyChanged}"/>
+                         Text="{Binding Material, UpdateSourceTrigger=PropertyChanged}"/>
                                 </StackPanel>
                             </Grid>
                         </StackPanel>
@@ -786,6 +918,6 @@
             </Grid>
 
         </StackPanel>
-        
+
     </ScrollViewer>
 </UserControl>

@@ -10,6 +10,7 @@ namespace WeighBridge.Models
         public DateTime        DateTime         { get; set; }
         public string          VehicleNumber    { get; set; } = string.Empty;
         public string          DriverName       { get; set; } = string.Empty;
+        public string          ClientName       { get; set; } = string.Empty;
         public string?         ContainerNumber  { get; set; }
         public string          Material         { get; set; } = string.Empty;
         public string          Supplier         { get; set; } = string.Empty;

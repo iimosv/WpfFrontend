@@ -1,315 +1,432 @@
-using WeighBridge.Models;
-using WeighBridge.ViewModels.Base;
+using Microsoft.AspNetCore.SignalR.Client;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using WeighBridge.Models;
+using WeighBridge.ViewModels.Base;
 
 namespace WeighBridge.ViewModels
 {
     public class WeighingConsoleViewModel : BaseViewModel
     {
+        // ── Fields ────────────────────────────────────────────────────────────
+        private HubConnection? _hub;
         private double _liveWeight = 0.0;
-        private string _stage = "GROSS WEIGHT";
-        private string _status = "Idle";
-        private bool _isWeighing = false;
-
-        // Form fields
+        private string _stage = "EN ATTENTE";
+        private string _status = "Connectez-vous au backend";
+        private bool _isStable = false;
         private string _weighmentType = "Import";
         private string _vehicleNumber = string.Empty;
         private string _driverName = string.Empty;
         private string _containerNumber = string.Empty;
+        private string _containerNumber2 = string.Empty;
         private string _material = string.Empty;
-        private string _supplier = string.Empty;
-
         private double _grossWeight = 0.0;
         private double _tareWeight = 0.0;
         private double _netWeight = 0.0;
-        private int _singleModeStep = 0;
-
-        //public double NetWeight { get => _netWeight; set => SetProperty(ref _netWeight, value); }
-
-        // ── Dual-20ft fields ──────────────────────────────────────────────────
-        private bool _isDual20Mode = false;
-        private string _containerNumber2 = string.Empty;
-        private double _grossWeightN1 = 0.0;   // Pesée 1  : camion + ctn1 + ctn2
-        private double _tareN1 = 0.0; //_intermediateWeightN1 = 0.0;   // Tare N1  : camion + ctn2  (= brut ctn2)
-        private double _tareN2 = 0.0; //_grossWeightN2 = 0.0;   // Pesée 2  : camion + ctn2  (capturé ci-dessus)
-        //private double _tareWeightN2 = 0.0;   // Tare N2  : camion vide
-        private int _dual20Step = 0;     // 0=idle 1=N1gross 2=N1tare/N2gross 3=N2tare 4=done
-
+        private double _grossWeightN1 = 0.0;
+        private double _tareN1 = 0.0;
+        private double _tareN2 = 0.0;
         private double _netWeightCtn1 = 0.0;
         private double _netWeightCtn2 = 0.0;
+        private bool _isDual20Mode = false;
+        private int _singleModeStep = 0;
+        private int _dual20Step = 0;
+        // ── Zodiac Authorization State ─────────────────────────────────────────
+        private bool _isAuthorized = false;
+        private bool _isCheckingAuth = false;
+        private string _authStatus = string.Empty;
+        private string _companyName = string.Empty;
+        private string _bookingNumber = string.Empty;
+        private string _containerType = string.Empty;
+        private string _clientName = string.Empty;
+        private double _zodiacTareWeight = 0.0;
+        // Modèle de réponse Zodiac
+        public class ZodiacAuthResponse
+        {
+            public bool IsAuthorized { get; set; }
+            public string? Reason { get; set; }
+            public string? DriverName { get; set; }
+            public string? CompanyName { get; set; }
+            public string? ContainerNumber { get; set; }
+            public string? ContainerType { get; set; }
+            public string? OperationType { get; set; }
+            public string? ClientCode { get; set; }
+            public string? ClientName { get; set; }
+            public string? BookingNumber { get; set; }
+            public double TareWeight { get; set; }
+            public double MaxGrossWeight { get; set; }
+        }
+        public bool IsAuthorized
+        {
+            get => _isAuthorized;
+            set { SetProperty(ref _isAuthorized, value); RefreshAllCommands(); }
+        }
+        public bool IsCheckingAuth
+        {
+            get => _isCheckingAuth;
+            set { SetProperty(ref _isCheckingAuth, value); RefreshAllCommands(); }
+        }
+        public string AuthStatus { get => _authStatus; set => SetProperty(ref _authStatus, value); }
+        public string CompanyName { get => _companyName; set => SetProperty(ref _companyName, value); }
+        public string BookingNumber { get => _bookingNumber; set => SetProperty(ref _bookingNumber, value); }
+        public string ContainerType { get => _containerType; set => SetProperty(ref _containerType, value); }
+        public string ClientName { get => _clientName; set => SetProperty(ref _clientName, value); }
+        public double ZodiacTareWeight { get => _zodiacTareWeight; set => SetProperty(ref _zodiacTareWeight, value); }
 
-        public double NetWeightCtn1 { get => _netWeightCtn1; set => SetProperty(ref _netWeightCtn1, value); }
-        public double NetWeightCtn2 { get => _netWeightCtn2; set => SetProperty(ref _netWeightCtn2, value); }
-
-        public double NetWeight { get => _netWeight; set => SetProperty(ref _netWeight, value); }
-
+        // ── Properties ────────────────────────────────────────────────────────
         public double LiveWeight { get => _liveWeight; set => SetProperty(ref _liveWeight, value); }
         public string Stage { get => _stage; set => SetProperty(ref _stage, value); }
         public string Status { get => _status; set => SetProperty(ref _status, value); }
-        public bool IsWeighing { get => _isWeighing; set => SetProperty(ref _isWeighing, value); }
-        //public string WeighmentType { get => _weighmentType; set => SetProperty(ref _weighmentType, value); }
+        public bool IsStable { get => _isStable; set { SetProperty(ref _isStable, value); RefreshAllCommands(); } }
         public string VehicleNumber { get => _vehicleNumber; set => SetProperty(ref _vehicleNumber, value); }
         public string DriverName { get => _driverName; set => SetProperty(ref _driverName, value); }
         public string ContainerNumber { get => _containerNumber; set => SetProperty(ref _containerNumber, value); }
-        public string Material { get => _material; set => SetProperty(ref _material, value); }
-        public string Supplier { get => _supplier; set => SetProperty(ref _supplier, value); }
-
-        public double GrossWeight { get => _grossWeight; set { SetProperty(ref _grossWeight, value); OnPropertyChanged(nameof(NetWeight)); } }
-        public double TareWeight { get => _tareWeight; set { SetProperty(ref _tareWeight, value); OnPropertyChanged(nameof(NetWeight)); } }
-        //public double NetWeight => GrossWeight - TareWeight;
-
-        // ── Dual-20ft public surface ──────────────────────────────────────────
-        public bool IsDual20Mode { get => _isDual20Mode; set { SetProperty(ref _isDual20Mode, value); OnPropertyChanged(nameof(IsSingleMode)); RefreshDual20Commands(); } }
-        public bool IsSingleMode => !IsDual20Mode;
-
         public string ContainerNumber2 { get => _containerNumber2; set => SetProperty(ref _containerNumber2, value); }
-        public double GrossWeightN1 { get => _grossWeightN1; set { SetProperty(ref _grossWeightN1, value); OnPropertyChanged(nameof(NetWeightCtn1)); } }
-        public double TareN1 { get => _tareN1; set { SetProperty(ref _tareN1, value); OnPropertyChanged(nameof(NetWeightCtn1)); OnPropertyChanged(nameof(NetWeightCtn2)); } }
-        public double TareN2 { get => _tareN2; set { SetProperty(ref _tareN2, value); OnPropertyChanged(nameof(NetWeightCtn2)); } }
-
-        /// Net ctn1 = (camion+ctn1+ctn2) − (camion+ctn2)public double NetWeightCtn1 => GrossWeightN1 - TareN1;
-        /// Net ctn2 = (camion+ctn2)     − (camion vide)public double NetWeightCtn2 => TareN1 - TareN2;
+        public string Material { get => _material; set => SetProperty(ref _material, value); }
+        public double GrossWeight { get => _grossWeight; set => SetProperty(ref _grossWeight, value); }
+        public double TareWeight { get => _tareWeight; set => SetProperty(ref _tareWeight, value); }
+        public double NetWeight { get => _netWeight; set => SetProperty(ref _netWeight, value); }
+        public double GrossWeightN1 { get => _grossWeightN1; set => SetProperty(ref _grossWeightN1, value); }
+        public double TareN1 { get => _tareN1; set => SetProperty(ref _tareN1, value); }
+        public double TareN2 { get => _tareN2; set => SetProperty(ref _tareN2, value); }
+        public double NetWeightCtn1 { get => _netWeightCtn1; set => SetProperty(ref _netWeightCtn1, value); }
+        public double NetWeightCtn2 { get => _netWeightCtn2; set => SetProperty(ref _netWeightCtn2, value); }
+        public bool IsDual20Mode { get => _isDual20Mode; set { SetProperty(ref _isDual20Mode, value); OnPropertyChanged(nameof(IsSingleMode)); RefreshAllCommands(); } }
+        public bool IsSingleMode => !_isDual20Mode;
 
         public int SingleModeStep
         {
             get => _singleModeStep;
-            set
-            {
-                SetProperty(ref _singleModeStep, value);
-                OnPropertyChanged(nameof(SingleModeStageLabel)); // ✅ label updates automatically
-            }
+            set { SetProperty(ref _singleModeStep, value); OnPropertyChanged(nameof(SingleModeStageLabel)); RefreshAllCommands(); }
         }
 
         public int Dual20Step
         {
             get => _dual20Step;
-            set
-            {
-                SetProperty(ref _dual20Step, value);
-                OnPropertyChanged(nameof(Dual20StageLabel)); // ✅ label updates automatically
-            }
+            set { SetProperty(ref _dual20Step, value); OnPropertyChanged(nameof(Dual20StageLabel)); RefreshAllCommands(); }
         }
 
         public string SingleModeStageLabel => _singleModeStep switch
         {
-            1 => "GROSS WEIGHT",// "PESÉE N1 — Camion chargé (CTN1 + CTN2)",
-            2 => "TARE ", //"TARE N1 / PESÉE N2 — Camion chargé (CTN2)",
+            1 => "POIDS BRUT",
+            2 => "TARE",
             3 => "TERMINÉ",
             _ => "EN ATTENTE"
         };
 
         public string Dual20StageLabel => _dual20Step switch
         {
-            1 => "GROSS WEIGHT",// "PESÉE N1 — Camion chargé (CTN1 + CTN2)",
-            2 => "TARE N1", //"TARE N1 / PESÉE N2 — Camion chargé (CTN2)",
-            3 => "TARE N2", //"TARE N2 — Camion vide",
+            1 => "POIDS BRUT",
+            2 => "TARE N1",
+            3 => "TARE N2",
             4 => "TERMINÉ",
             _ => "EN ATTENTE"
         };
 
         public List<string> WeighmentTypes { get; } = new() { "Import", "Export" };
 
+        public string WeighmentType
+        {
+            get => _weighmentType;
+            set { SetProperty(ref _weighmentType, value); RefreshAllCommands(); }
+        }
+
         // ── Commands ──────────────────────────────────────────────────────────
-        public RelayCommand StartSingleModeCommand { get; }
-        public RelayCommand ConfirmSingleModeCommand { get; }
+        public RelayCommand
 
-        public RelayCommand StartDual20Command { get; }   // démarre étape courante
-        public RelayCommand ConfirmDual20Command { get; }   // confirme / capture le poids
+            ConfirmSingleModeCommand { get; }
+        public RelayCommand ConfirmDual20Command { get; }
         public RelayCommand ToggleModeCommand { get; }
-        public RelayCommand ResetDual20Command { get; }
         public RelayCommand ResetSingleModeCommand { get; }
-
+        public RelayCommand ResetDual20Command { get; }
         public RelayCommand PrintImportTicketCommand { get; }
         public RelayCommand PrintVGMCommand { get; }
+        public RelayCommand CheckAuthorizationCommand { get; }
+        public RelayCommand StartSingleModeCommand { get; }
+        public RelayCommand StartDual20Command { get; }
 
+        // ── Constructor ───────────────────────────────────────────────────────
         public WeighingConsoleViewModel()
+
+
         {
+            StartSingleModeCommand = new RelayCommand(
+    _ => StartSingleMode(),
+    _ => {
+        var can = IsSingleMode && IsAuthorized && _singleModeStep == 0;
+        System.Diagnostics.Debug.WriteLine($"[CAN EXECUTE] IsSingleMode={IsSingleMode} IsAuthorized={IsAuthorized} Step={_singleModeStep} → {can}");
+        return can;
+    });
 
-            StartSingleModeCommand = new RelayCommand(_ => StartSingleModeStep(), _ => !IsWeighing && _singleModeStep < 4 && IsSingleMode);
-            ConfirmSingleModeCommand = new RelayCommand(_ => ConfirmSingleModeStep(), _ => IsWeighing && IsSingleMode);
+            StartDual20Command = new RelayCommand(
+                _ => StartDual20(),
+                _ => IsDual20Mode && IsAuthorized && _dual20Step == 0);
 
-            StartDual20Command = new RelayCommand(_ => StartDual20Step(), _ => IsDual20Mode && !IsWeighing && _dual20Step < 4);
-            ConfirmDual20Command = new RelayCommand(_ => ConfirmDual20Step(), _ => IsDual20Mode && IsWeighing);
 
-            ToggleModeCommand = new RelayCommand(p => IsDual20Mode = (string)p == "Dual20");
-            ResetDual20Command = new RelayCommand(_ => ResetDual20());
+            ConfirmSingleModeCommand = new RelayCommand(
+      async _ => await ConfirmSingleModeAsync(),
+      _ => IsSingleMode && _isStable && _singleModeStep < 3 && IsAuthorized);
+
+
+            ConfirmDual20Command = new RelayCommand(
+     async _ => await ConfirmDual20Async(),
+     _ => IsDual20Mode && _isStable && _dual20Step < 4  && IsAuthorized );
+
+            ToggleModeCommand = new RelayCommand(p => IsDual20Mode = (string)p! == "Dual20");
             ResetSingleModeCommand = new RelayCommand(_ => ResetSingleMode());
+            ResetDual20Command = new RelayCommand(_ => ResetDual20());
 
-            PrintImportTicketCommand = new RelayCommand(_ => PrintTicket("Import"), _ => WeighmentType == "Import");
-            PrintVGMCommand = new RelayCommand(_ => PrintTicket("Export"), _ => WeighmentType == "Export");
+            PrintImportTicketCommand = new RelayCommand(
+                _ => PrintTicket("Import"), _ => WeighmentType == "Import");
+            PrintVGMCommand = new RelayCommand(
+                _ => PrintTicket("Export"), _ => WeighmentType == "Export");
+
+            _ = ConnectSignalRAsync();
+            CheckAuthorizationCommand = new RelayCommand(
+    async _ => await CheckAuthorizationAsync(),
+    _ => !string.IsNullOrWhiteSpace(VehicleNumber) && !IsCheckingAuth
+);
         }
 
-        // ── Single-weighment logic (unchanged) ────────────────────────────────
-        private void StartSingleModeStep()
-        {;
-            if (_singleModeStep == 0) SingleModeStep = 1;   // première activation
 
-            IsWeighing = true;
-            Status = $"Pesée {SingleModeStageLabel}…";
-            OnPropertyChanged(nameof(SingleModeStageLabel));
-
-            SimulateLiveWeight(targetTicks: 20, onComplete: () =>
-            {
-                // Ne capture pas encore — l'opérateur valide via ConfirmDual20Command
-                Status = "Stabilisé — appuyez sur Confirmer";
-            });
-        }
-
-        private void ConfirmSingleModeStep()
+        // ── SignalR ───────────────────────────────────────────────────────────
+        private async Task ConnectSignalRAsync()
         {
-            IsWeighing = false;
-
-            switch (_singleModeStep)
+            try
             {
-                case 1:                                     // ── Pesée N1 : brut total
-                    GrossWeight = LiveWeight;
-                    Stage = "GROSS WEIGHT";   // "TARE N1 / PESÉE N2";
-                    Status = "Brut total enregistré — déchargez CTN1, remontez sur le pont"; //"CTN1 enregistré — déchargez CTN1, remontez sur le pont";
-                    SingleModeStep = 2;
-                    break;
+               
+              
 
-                case 2:                                     // ── Tare N1 = brut N2
-                    TareWeight = LiveWeight; //IntermediateWeightN1 = LiveWeight;
-                    NetWeight = Math.Round(GrossWeight - TareWeight,2);
-                    Stage = "TERMIN";
-                    Status = $"net : {NetWeight:F1} t";//Status = $"CTN1 net : {NetWeightCtn1:F2} t  |  CTN2 net : {NetWeightCtn2:F2} t";
-                    SingleModeStep = 3;
-                    _ = SaveToBackendAsync();
-                    break;
+                _hub = new HubConnectionBuilder()
+                    .WithUrl("http://localhost:5101/hubs/weighing", options =>
+                    {
+                        options.AccessTokenProvider = () =>
+                            Task.FromResult<string?>(AppState.Token);
+                    })
+                    .WithAutomaticReconnect()
+                    .Build();
+
+                // ✅ APRÈS (ce que tu mets)
+                _hub.On<double, bool>("WeightUpdated", (weight, stable) =>
+                {
+                    System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                    {
+                        LiveWeight = Math.Round(weight / 1000.0, 2);
+                        IsStable = stable;
+                        Status = stable ? "Stabilisé — appuyez sur Confirmer" : "Pesée en cours…";
+                    });
+                });
+
+                await _hub.StartAsync();
+                Status = "Connecté — prêt";
             }
-
-            OnPropertyChanged(nameof(SingleModeStageLabel));
-        }
-
-        // ── Dual-20ft logic ───────────────────────────────────────────────────
-
-        /// <summary>Lance la lecture du pont bascule pour l'étape en cours.</summary>
-        private void StartDual20Step()
-        {
-            if (_dual20Step == 0) Dual20Step = 1;   // première activation
-
-            IsWeighing = true;
-            Status = $"Pesée {Dual20StageLabel}…";
-            OnPropertyChanged(nameof(Dual20StageLabel));
-
-            SimulateLiveWeight(targetTicks: 20, onComplete: () =>
+            catch (Exception ex)
             {
-                // Ne capture pas encore — l'opérateur valide via ConfirmDual20Command
-                Status = "Stabilisé — appuyez sur Confirmer";
-            });
+                System.Windows.MessageBox.Show(ex.Message, "Erreur SignalR");
+                Status = "⚠ Backend inaccessible";
+            }
+        }
+        //---------------start weighing 
+        private void StartSingleMode()
+        {
+            System.Diagnostics.Debug.WriteLine($"[START] IsAuthorized={IsAuthorized} Step={_singleModeStep}");
+            SingleModeStep = 1;
+            Stage = "POIDS BRUT";
+            Status = "Pesée en cours — attendez la stabilisation…";
+            _ = RequestNewWeighingAsync();
         }
 
-        /// <summary>Capture le poids affiché et avance à l'étape suivante.</summary>
-        private void ConfirmDual20Step()
+        private void StartDual20()
         {
-            IsWeighing = false;
+            Dual20Step = 1;
+            Stage = "POIDS BRUT";
+            Status = "Pesée en cours…";
+            _ = RequestNewWeighingAsync();
+        }
+        private async Task RequestTareAsync()
+        {
+            try
+            {
+                using var http = new HttpClient();
+                http.DefaultRequestHeaders.Authorization =
+                    new AuthenticationHeaderValue("Bearer", AppState.Token);
+                await http.PostAsync("http://localhost:5101/api/weighing/start-tare", null);
+            }
+            catch { }
+        }
+
+        // ── Confirm Single ────────────────────────────────────────────────────
+        private async Task ConfirmSingleModeAsync()
+{
+    switch (_singleModeStep)
+    {
+        case 1: // Confirmer poids BRUT
+            GrossWeight = LiveWeight;
+            Status = $"Brut : {GrossWeight:F2} t — ramenez le camion vide pour la tare";
+            Stage = "TARE";
+            SingleModeStep = 2;
+                    await RequestTareAsync(); // redémarre simulateur en mode tare
+                    break;
+
+        case 2: // Confirmer TARE
+            TareWeight = LiveWeight;
+            NetWeight = Math.Round(Math.Abs(GrossWeight - TareWeight), 2);
+            Stage = "TERMINÉ";
+            Status = $"✔ Net : {NetWeight:F2} t — opération terminée";
+            SingleModeStep = 3;
+            await _weightReader_Reset(); // stop le simulateur
+            await SaveToBackendAsync();
+            break;
+    }
+}
+
+// Helper pour reset depuis le ViewModel
+private async Task _weightReader_Reset()
+{
+    try
+    {
+        using var http = new HttpClient();
+        http.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", AppState.Token);
+        await http.PostAsync("http://localhost:5101/api/weighing/reset-scale", null);
+    }
+    catch { }
+}
+
+        // ── Confirm Dual 20' ─────────────────────────────────────────────────
+        private async Task ConfirmDual20Async()
+        {
+            if (_dual20Step == 0) Dual20Step = 1;
 
             switch (_dual20Step)
             {
-                case 1:                                     // ── Pesée N1 : brut total
+                case 1:
                     GrossWeightN1 = LiveWeight;
-                    Stage = "GROSS WEIGHT";   // "TARE N1 / PESÉE N2";
-                    Status = "Brut total enregistré — déchargez CTN1, remontez sur le pont"; //"CTN1 enregistré — déchargez CTN1, remontez sur le pont";
+                    Status = $"Brut : {GrossWeightN1:F2} t — déchargez CTN1, remontez";
                     Dual20Step = 2;
                     break;
 
-                case 2:                                     // ── Tare N1 = brut N2
-                    TareN1 = LiveWeight; //IntermediateWeightN1 = LiveWeight;
-                    NetWeightCtn1 = Math.Round(GrossWeightN1 - TareN1, 2);
-
-                    Stage = "TARE N1"; //"TARE N2";
-                    Status = "CTN1 brut enregistré — déchargez CTN2, remontez vide"; //"CTN2 brut enregistré — déchargez CTN2, remontez vide";
+                case 2:
+                    TareN1 = LiveWeight;
+                    NetWeightCtn1 = Math.Round(Math.Abs(GrossWeightN1 - TareN1), 2);
+                    Status = $"CTN1 net : {NetWeightCtn1:F2} t — déchargez CTN2, remontez vide";
                     Dual20Step = 3;
                     break;
 
-                case 3:                                     // ── Tare N2 : camion vide
+                case 3:
                     TareN2 = LiveWeight;
-                    // Consolide les champs hérités pour cohérence avec le mode simple
                     GrossWeight = GrossWeightN1;
                     TareWeight = TareN2;
-                    NetWeightCtn2 = Math.Round(TareN1 - TareN2, 2);
-
+                    NetWeightCtn2 = Math.Round(Math.Abs(TareN1 - TareN2), 2);
                     Stage = "TERMINÉ";
-                    Status = $"CTN1 net : {NetWeightCtn1:F2} t  |  CTN2 net : {NetWeightCtn2:F2} t";
+                    Status = $"CTN1 : {NetWeightCtn1:F2} t | CTN2 : {NetWeightCtn2:F2} t ✓";
                     Dual20Step = 4;
                     _ = SaveToBackendAsync();
                     break;
             }
 
-            OnPropertyChanged(nameof(Dual20StageLabel));
+        }
+        // ── Zodiac Authorization Check ────────────────────────────────────────
+        private async Task CheckAuthorizationAsync()
+        {
+            IsCheckingAuth = true;
+            IsAuthorized = false;
+            AuthStatus = "Vérification en cours…";
+
+            try
+            {
+                using var http = new HttpClient();
+                http.DefaultRequestHeaders.Authorization =
+                    new AuthenticationHeaderValue("Bearer", AppState.Token);
+
+                var response = await http.GetAsync(
+                    $"http://localhost:5101/api/weighing/check-authorization?plate={VehicleNumber}");
+
+                var json = await response.Content.ReadFromJsonAsync<ZodiacAuthResponse>();
+
+                if (json == null || !json.IsAuthorized)
+                {
+                    //  NON AUTORISÉ
+                    IsAuthorized = false;
+                    AuthStatus = json?.Reason ?? "Camion non autorisé";
+                    IsAuthStatusVisible = true; 
+                }
+                else
+                {
+                    //  AUTORISÉ — remplissage automatique
+                    IsAuthorized = true;
+                    AuthStatus = "Autorisé par Zodiac";
+                    IsAuthStatusVisible = true; 
+
+                    DriverName = json.DriverName ?? string.Empty;
+                    CompanyName = json.CompanyName ?? string.Empty;
+                    ContainerNumber = json.ContainerNumber ?? string.Empty;
+                    ContainerType = json.ContainerType ?? string.Empty;
+                    WeighmentType = json.OperationType ?? "Import";
+                    ClientName = json.ClientName ?? string.Empty;
+                    BookingNumber = json.BookingNumber ?? string.Empty;
+                    ZodiacTareWeight = json.TareWeight;
+                }
+            }
+            catch (Exception ex)
+            {
+                IsAuthorized = false;
+                AuthStatus = $"Erreur réseau : {ex.Message}";
+                IsAuthStatusVisible = true;
+
+            }
+
+            finally
+            {
+                IsCheckingAuth = false;
+            }
         }
 
+        // ── Reset global (ajoute au ResetSingleMode et ResetDual20 existants) ──
+        private void ResetAuthorization()
+        {
+            IsAuthorized = false;
+            AuthStatus = string.Empty;
+            VehicleNumber = string.Empty;
+            DriverName = string.Empty;
+            CompanyName = string.Empty;
+            ContainerNumber = string.Empty;
+            ContainerType = string.Empty;
+            ClientName = string.Empty;
+            BookingNumber = string.Empty;
+            ZodiacTareWeight = 0;
+            WeighmentType = "Import";
+            IsAuthStatusVisible = false;
+
+        }
+
+        // ── Reset ─────────────────────────────────────────────────────────────
         public void ResetSingleMode()
         {
+            ResetAuthorization(); // ← AJOUTE en premier
             SingleModeStep = 0;
-            GrossWeight = 0.0;
-            TareWeight = 0.0;
-            LiveWeight = 0.0;
-            Stage = "GROSS WEIGHT";
-            Status = "Idle";
-            IsWeighing = false;
-          //  RefreshSingleModeCommands();
+            GrossWeight = 0; TareWeight = 0; NetWeight = 0;
+            LiveWeight = 0; IsStable = false;
+            Stage = "EN ATTENTE";
+            Status = "Prêt — placez le camion sur le pont";
         }
 
-        /// <summary>Remet à zéro tous les champs dual-20 pour une nouvelle opération.</summary>
         public void ResetDual20()
         {
+            ResetAuthorization();
             Dual20Step = 0;
-            GrossWeightN1 = 0.0;
-            TareN1 = 0.0;
-            TareN2 = 0.0;
-            NetWeightCtn1 = 0.0;
-            NetWeightCtn2 = 0.0;
+            GrossWeightN1 = 0; TareN1 = 0; TareN2 = 0;
+            NetWeightCtn1 = 0; NetWeightCtn2 = 0;
+            GrossWeight = 0; TareWeight = 0;
             ContainerNumber2 = string.Empty;
-            LiveWeight = 0.0;
-            Stage = "GROSS WEIGHT";
-            Status = "Idle";
-            IsWeighing = false;
+            LiveWeight = 0; IsStable = false;
+            Stage = "EN ATTENTE";
+            Status = "Prêt — placez le camion sur le pont";
         }
+       
 
-        // ── Helpers ───────────────────────────────────────────────────────────
-
-        private void SimulateLiveWeight(int targetTicks, Action onComplete)
-        {
-            var rng = new Random();
-            var timer = new System.Windows.Threading.DispatcherTimer
-            { Interval = TimeSpan.FromMilliseconds(200) };
-            int ticks = 0;
-            timer.Tick += (_, _) =>
-            {
-                LiveWeight = Math.Round(15.0 + rng.NextDouble() * 25.0, 2);
-                ticks++;
-                if (ticks >= targetTicks) { timer.Stop(); onComplete(); }
-            };
-            timer.Start();
-        }
-
-        private void RefreshSingleModeCommands()
-        {
-            StartSingleModeCommand.RaiseCanExecuteChanged();
-            ConfirmSingleModeCommand.RaiseCanExecuteChanged();
-        }
-
-        private void RefreshDual20Commands()
-        {
-            StartDual20Command.RaiseCanExecuteChanged();
-            ConfirmDual20Command.RaiseCanExecuteChanged();
-            StartSingleModeCommand.RaiseCanExecuteChanged();
-            ConfirmSingleModeCommand.RaiseCanExecuteChanged();
-        }
-
-        //──────── Tickets ───────────────────────────────────────────────────────────
-        private void PrintTicket(string type)
-        {
-            // TODO: hook into your actual print/report service
-            System.Windows.MessageBox.Show(
-                $"Printing {type} ticket for container {ContainerNumber}…",
-                $"Print {type} Ticket",
-                System.Windows.MessageBoxButton.OK,
-                System.Windows.MessageBoxImage.Information);
-        }
+        // ── Save to backend ───────────────────────────────────────────────────
         private async Task SaveToBackendAsync()
         {
             try
@@ -325,28 +442,74 @@ namespace WeighBridge.ViewModels
                     operationType = WeighmentType,
                     containerNumber = ContainerNumber,
                     containerNumber2 = ContainerNumber2,
+                    containerType = ContainerType,
                     material = Material,
-                    grossWeight = GrossWeight * 1000,  // MT → kg
+                    companyName = CompanyName,
+                    clientName = ClientName,
+                    bookingNumber = BookingNumber,
+                    grossWeight = GrossWeight * 1000,
                     tareWeight = TareWeight * 1000,
+                    grossWeightN1 = GrossWeightN1 * 1000,
+                    tareN1 = TareN1 * 1000,
+                    tareN2 = TareN2 * 1000,
                     netWeightCtn1 = NetWeightCtn1 * 1000,
                     netWeightCtn2 = NetWeightCtn2 * 1000,
                     isDualContainer = IsDual20Mode
                 };
 
-                await http.PostAsJsonAsync("http://localhost:5101/api/dual-container/start", payload);
+                var response = await http.PostAsJsonAsync(
+                    "http://localhost:5101/api/weighing/complete", payload);
+
+                Status += response.IsSuccessStatusCode ? " — Sauvegardé ✓" : " — Erreur sauvegarde ✗";
             }
-            catch { /* log silently */ }
+            catch
+            {
+                Status += " — Backend inaccessible ✗";
+            }
+        }
+        // Ajoute une méthode pour demander au backend de reset le simulateur
+        // Démarre pesée brut
+        private async Task RequestNewWeighingAsync()
+        {
+            try
+            {
+                using var http = new HttpClient();
+                http.DefaultRequestHeaders.Authorization =
+                    new AuthenticationHeaderValue("Bearer", AppState.Token);
+                await http.PostAsync("http://localhost:5101/api/weighing/start-gross", null);
+            }
+            catch { }
         }
 
-        public string WeighmentType
+
+
+        // ── Print ─────────────────────────────────────────────────────────────
+        private void PrintTicket(string type)
         {
-            get => _weighmentType;
-            set
-            {
-                SetProperty(ref _weighmentType, value);
-                PrintImportTicketCommand?.RaiseCanExecuteChanged();
-                PrintVGMCommand?.RaiseCanExecuteChanged();
-            }
+            System.Windows.MessageBox.Show(
+                $"Ticket {type} — Conteneur : {ContainerNumber}\n" +
+                $"Véhicule : {VehicleNumber}\n" +
+                $"Brut : {GrossWeight:F2} t | Tare : {TareWeight:F2} t | Net : {NetWeight:F2} t",
+                $"Print {type} Ticket");
+        }
+
+        // ── Helpers ───────────────────────────────────────────────────────────
+        private void RefreshAllCommands()
+        {
+            StartSingleModeCommand?.RaiseCanExecuteChanged();
+            StartDual20Command?.RaiseCanExecuteChanged();
+            ConfirmSingleModeCommand?.RaiseCanExecuteChanged();
+            ConfirmDual20Command?.RaiseCanExecuteChanged();
+            CheckAuthorizationCommand?.RaiseCanExecuteChanged(); 
+
+        }
+        private bool _isAuthStatusVisible = false;
+        public bool IsAuthStatusVisible
+        {
+            get => _isAuthStatusVisible;
+            set => SetProperty(ref _isAuthStatusVisible, value);
         }
     }
+
+
 }

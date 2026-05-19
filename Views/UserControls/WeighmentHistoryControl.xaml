@@ -120,8 +120,9 @@
                         <DataGridTextColumn Header="Ticket #"   Binding="{Binding TicketNumber}"  Width="130"/>
                         <DataGridTextColumn Header="Date/Time"  Binding="{Binding DateTime, StringFormat='dd MMM yyyy, HH:mm'}" Width="160"/>
                         <DataGridTextColumn Header="Vehicle"    Binding="{Binding VehicleNumber}" Width="120"/>
-                        <DataGridTextColumn Header="Driver"     Binding="{Binding DriverName}"    Width="140"/>
-                        <DataGridTextColumn Header="Material"   Binding="{Binding Material}"      Width="160"/>
+                        <DataGridTextColumn Header="Driver"     Binding="{Binding DriverName}"    Width="120"/>
+                        <DataGridTextColumn Header="Client"     Binding="{Binding ClientName}"    Width="140"/>
+                        <DataGridTextColumn Header="Material"   Binding="{Binding Material}"      Width="140"/>
                         <DataGridTextColumn Header="Gross"      Binding="{Binding GrossWeight, StringFormat='{}{0:F2} MT'}" Width="90"/>
                         <DataGridTextColumn Header="Tare"       Binding="{Binding TareWeight,  StringFormat='{}{0:F2} MT'}" Width="90"/>
                         <DataGridTextColumn Header="Net"        Binding="{Binding NetWeight,   StringFormat='{}{0:F2} MT'}" Width="90"/>

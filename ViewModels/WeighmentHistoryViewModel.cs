@@ -1,6 +1,11 @@
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Collections.ObjectModel;
 using WeighBridge.Models;
 using WeighBridge.ViewModels.Base;
-using System.Collections.ObjectModel;
 
 namespace WeighBridge.ViewModels
 {
@@ -13,7 +18,7 @@ namespace WeighBridge.ViewModels
             set { SetProperty(ref _searchText, value); ApplyFilter(); }
         }
 
-        public ObservableCollection<WeighmentModel> AllRecords    { get; } = new();
+        public ObservableCollection<WeighmentModel> AllRecords { get; } = new();
         public ObservableCollection<WeighmentModel> FilteredRecords { get; } = new();
 
         public RelayCommand ExportCsvCommand { get; }
@@ -21,17 +26,34 @@ namespace WeighBridge.ViewModels
         public WeighmentHistoryViewModel()
         {
             ExportCsvCommand = new RelayCommand(_ => ExportCsv());
-            LoadSampleData();
-            ApplyFilter();
+            _ = RefreshAsync();
         }
 
-        private void LoadSampleData()
+        public async Task RefreshAsync() => await LoadFromBackendAsync();
+
+        private async Task LoadFromBackendAsync()
         {
-            AllRecords.Add(new WeighmentModel { TicketNumber="WB-2026-003", DateTime=new DateTime(2026,4,6,10,0,0),  VehicleNumber="DXB-T-24680", DriverName="Khalid Ibrahim",   Material="Electronics",             Supplier="Gulf Steel Industries", GrossWeight=15.0, TareWeight=0.0,  Type=WeighmentType.Import,  Status=WeighmentStatus.Pending   });
-            AllRecords.Add(new WeighmentModel { TicketNumber="WB-2026-002", DateTime=new DateTime(2026,4,6, 9,15,0), VehicleNumber="DXB-T-67890", DriverName="Mohammed Ali",     Material="Construction Materials",  Supplier="Construction Co.",      GrossWeight=32.0, TareWeight=9.0,  Type=WeighmentType.Export, Status=WeighmentStatus.Completed });
-            AllRecords.Add(new WeighmentModel { TicketNumber="WB-2026-001", DateTime=new DateTime(2026,4,6, 8,30,0), VehicleNumber="DXB-T-12345", DriverName="Ahmed Hassan",     Material="Steel Coils",             Supplier="Gulf Steel Industries", GrossWeight=28.5, TareWeight=8.5,  Type=WeighmentType.Import,  Status=WeighmentStatus.Completed });
-            AllRecords.Add(new WeighmentModel { TicketNumber="WB-2026-004", DateTime=new DateTime(2026,4,5, 2,20,0), VehicleNumber="DXB-T-13579", DriverName="Rashid Omar",      Material="Automotive Parts",        Supplier="Parts Trading LLC",     GrossWeight=26.0, TareWeight=7.5,  Type=WeighmentType.Import,  Status=WeighmentStatus.Completed });
-            AllRecords.Add(new WeighmentModel { TicketNumber="WB-2026-005", DateTime=new DateTime(2026,4,4,11,45,0), VehicleNumber="DXB-T-98765", DriverName="Abdullah Fahad",   Material="Textiles",                Supplier="Fabric World DMCC",     GrossWeight=19.0, TareWeight=6.8,  Type=WeighmentType.Export, Status=WeighmentStatus.Completed });
+            try
+            {
+                using var http = new HttpClient();
+                http.DefaultRequestHeaders.Authorization =
+                    new AuthenticationHeaderValue("Bearer", AppState.Token);
+
+                var jsonOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+                jsonOptions.Converters.Add(new JsonStringEnumConverter());
+
+                var records = await http.GetFromJsonAsync<List<WeighmentModel>>(
+                    "http://localhost:5101/api/weighing/history", jsonOptions);
+
+                if (records is null) return;
+
+                AllRecords.Clear();
+                foreach (var r in records)
+                    AllRecords.Add(r);
+
+                ApplyFilter();
+            }
+            catch { /* backend inaccessible */ }
         }
 
         private void ApplyFilter()
@@ -40,15 +62,15 @@ namespace WeighBridge.ViewModels
             var q = SearchText.ToLower();
             foreach (var r in AllRecords)
                 if (string.IsNullOrEmpty(q) ||
-                    r.TicketNumber.ToLower().Contains(q) ||
-                    r.VehicleNumber.ToLower().Contains(q) ||
-                    r.DriverName.ToLower().Contains(q))
+                    r.TicketNumber?.ToLower().Contains(q) == true ||
+                    r.VehicleNumber?.ToLower().Contains(q) == true ||
+                    r.DriverName?.ToLower().Contains(q) == true ||
+                    r.ClientName?.ToLower().Contains(q) == true)
                     FilteredRecords.Add(r);
         }
 
         private void ExportCsv()
         {
-            // Placeholder – wire to SaveFileDialog in code-behind
             System.Windows.MessageBox.Show("CSV Export triggered.", "Export");
         }
     }

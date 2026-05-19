@@ -154,15 +154,15 @@ namespace WeighBridge.ViewModels
                 : Math.Round(ImportTEU / (double)TotalTEU * 100);
             ExportPct = 100 - ImportPct;
 
-            int Get(string ctn, string dir) => stats
-                .FirstOrDefault(s => s.ContainerType == ctn
-                                  && s.WeighmentType == dir)?.Count ?? 0;
-            
+            int Get(string category, string dir) => stats
+                .Where(s => (s.ContainerCategory == category || s.ContainerType == category)
+                         && s.WeighmentType == dir)
+                .Sum(s => s.Count);
 
-            Std20Import = Get("IMPU", "Import");
-            Std20Export = Get("EXPU", "Export");
-            Std40Import = Get("IMPU", "Import");  // adjust keys to match your data
-            Std40Export = Get("EXPU", "Export");
+            Std20Import = Get("20STD", "Import");
+            Std20Export = Get("20STD", "Export");
+            Std40Import = Get("40STD", "Import");
+            Std40Export = Get("40STD", "Export");
             ReeferImport = Get("REEF", "Import");
             ReeferExport = Get("REEF", "Export");
             DgrImport = Get("DGR", "Import");

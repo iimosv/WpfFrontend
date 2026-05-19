@@ -24,7 +24,7 @@ namespace WeighBridge.Services
         public async Task<List<WeighmentModel>> GetAllWeighmentsAsync()
         {
             SetToken();
-            var result = await _http.GetFromJsonAsync<List<WeighmentModel>>("/api/dual-container/today");
+            var result = await _http.GetFromJsonAsync<List<WeighmentModel>>("/api/weighing/history");
             return result ?? new List<WeighmentModel>();
         }
 
@@ -37,7 +37,7 @@ namespace WeighBridge.Services
         public async Task<bool> SaveWeighmentAsync(WeighmentModel weighment)
         {
             SetToken();
-            var response = await _http.PostAsJsonAsync("/api/dual-container/start", weighment);
+            var response = await _http.PostAsJsonAsync("/api/weighing/complete", weighment);
             return response.IsSuccessStatusCode;
         }
 

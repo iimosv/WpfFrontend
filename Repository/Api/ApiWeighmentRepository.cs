@@ -50,14 +50,15 @@ namespace WeighBridge.Repositories.Api
 
         public async Task<List<ContainerTypeStat>> GetByTypeAndDirectionAsync()
         {
-            // À implémenter quand le backend expose cet endpoint
-            return new List<ContainerTypeStat>();
+            SetToken();
+            var result = await _http.GetFromJsonAsync<List<ContainerTypeStat>>("/api/dashboard/charts");
+            return result ?? new List<ContainerTypeStat>();
         }
 
         public async Task<List<WeighmentModel>> GetRecentAsync(int count = 10)
         {
             SetToken();
-            var result = await _http.GetFromJsonAsync<List<WeighmentModel>>("/api/dual-container/today");
+            var result = await _http.GetFromJsonAsync<List<WeighmentModel>>("/api/weighing/history");
             return result?.Take(count).ToList() ?? new List<WeighmentModel>();
         }
     }

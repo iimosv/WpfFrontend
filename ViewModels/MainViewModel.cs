@@ -105,6 +105,9 @@ namespace WeighBridge.ViewModels
             ActiveMenu = key;
             PageTitle = KeyToTitle(key);
             ActivePage = GetOrCreatePage(key);
+
+            if (key == "history" && ActivePage.DataContext is WeighmentHistoryViewModel historyVm)
+                _ = historyVm.RefreshAsync();
         }
 
         // ═══════════════════════════════════════════════════════
