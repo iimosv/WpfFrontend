@@ -5,5 +5,10 @@ namespace WeighBridge.Views.UserControls
     public partial class WeighingConsoleControl : UserControl
     {
         public WeighingConsoleControl() => InitializeComponent();
+
+        private void TextBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+
+        }
     }
 }
