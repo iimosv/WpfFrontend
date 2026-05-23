@@ -9,6 +9,7 @@ using System.Net.Http.Json;
 
 namespace WeighBridge.ViewModels
 {
+
     public class LoginViewModel : BaseViewModel
     {
         // ── Fields ──────────────────────────────────────────────
@@ -90,6 +91,7 @@ namespace WeighBridge.ViewModels
         {
             ErrorMessage = null;
             IsBusy = true;
+            System.Diagnostics.Debug.WriteLine($"LOGIN ATTEMPT: '{OperatorId}' / '{Password}'");
 
             if (string.IsNullOrWhiteSpace(OperatorId) || string.IsNullOrWhiteSpace(Password))
             {
@@ -108,7 +110,7 @@ namespace WeighBridge.ViewModels
 
                 if (!response.IsSuccessStatusCode)
                 {
-                    ErrorMessage = "Invalid credentials.";
+                    ErrorMessage = $"HTTP {(int)response.StatusCode} - {response.ReasonPhrase}";
                     IsBusy = false;
                     return;
                 }
@@ -142,15 +144,17 @@ namespace WeighBridge.ViewModels
                 foreach (System.Windows.Window w in System.Windows.Application.Current.Windows)
                     if (w is LoginWindow lw) { lw.Close(); break; }
             }
-            catch
+            catch (Exception ex)
             {
-                ErrorMessage = "Impossible de joindre le serveur. Vérifiez que le backend tourne.";
+                ErrorMessage = $"{ex.GetType().Name}: {ex.Message} | {ex.InnerException?.Message}";
             }
             finally
             {
                 IsBusy = false;
             }
+
         }
+
 
         private static string BuildFullName(string id) => id switch
         {
@@ -163,7 +167,7 @@ namespace WeighBridge.ViewModels
         {
             "admin"      => "KO",
             "commercial" => "SB",
-            _            => "OP"
+            "operator"   => "OP"
         };
     }
 
@@ -171,5 +175,10 @@ namespace WeighBridge.ViewModels
     {
         public Shift  Value   { get; set; }
         public string Display { get; set; } = string.Empty;
+    }
+    public static class SessionStore
+    {
+        public static string? Token { get; set; }
+        public static string? Username { get; set; }
     }
 }

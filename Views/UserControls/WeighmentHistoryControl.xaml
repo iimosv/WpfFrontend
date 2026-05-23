@@ -50,7 +50,7 @@
                     </Grid.ColumnDefinitions>
                     <TextBox Grid.Column="0" Style="{StaticResource DPTextBoxStyle}"
                              Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"/>
-                    <ComboBox Grid.Column="2" Style="{StaticResource DPComboBoxStyle}">
+                    <ComboBox Grid.Column="2" Style="{StaticResource DPComboBoxStyle}" SelectionChanged="ComboBox_SelectionChanged">
                         <ComboBoxItem Content="All Types" IsSelected="True"/>
                         <ComboBoxItem Content="Inbound"/>
                         <ComboBoxItem Content="Outbound"/>

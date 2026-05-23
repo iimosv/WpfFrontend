@@ -5,5 +5,10 @@ namespace WeighBridge.Views.UserControls
     public partial class SideBarControl : UserControl
     {
         public SideBarControl() => InitializeComponent();
+
+        private void Button_Click(object sender, System.Windows.RoutedEventArgs e)
+        {
+
+        }
     }
 }

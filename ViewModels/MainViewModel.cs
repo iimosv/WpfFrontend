@@ -1,8 +1,10 @@
+using Microsoft.Extensions.DependencyInjection;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using WeighBridge.Models;
 using WeighBridge.Repositories.Interfaces;
+using WeighBridge.Services;
 using WeighBridge.Services.Interfaces;
 using WeighBridge.ViewModels.Base;
 using WeighBridge.Views.UserControls;
@@ -173,6 +175,12 @@ namespace WeighBridge.ViewModels
                     // ExportDataCommand
                     page.DataContext = new ExportsViewModel();
                     break;
+                case "users":
+                    page = new UserManagementControl();
+                    page.DataContext = new UserManagementViewModel(
+                        App.ServiceProvider.GetRequiredService<IUserApiService>()
+                    );
+                    break;
 
                 default:
                     page = new DashboardControl();
@@ -192,6 +200,7 @@ namespace WeighBridge.ViewModels
             "reports" => "REPORTS & ANALYTICS",
             "vgm" => "VGM MANAGEMENT",
             "exports" => "DATA EXPORTS",
+            "users" => "USER MANAGEMENT",      // ← AJOUTER
             _ => "GLOBAL OPERATIONS"
         };
 

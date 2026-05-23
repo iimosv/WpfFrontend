@@ -29,6 +29,9 @@ namespace WeighBridge
         public static IVGMService VGMService { get; private set; }
         public static IWeighbridgeHardwareService HardwareService { get; private set; }
 
+        public static IUserApiService UserApiService { get; private set; }  // ← AJOUTER
+
+
         // ── Static constructor — runs once at app startup ─────
         static ServiceLocator()
         {
@@ -36,6 +39,8 @@ namespace WeighBridge
             WeighmentService = new ApiWeighmentService();
             VGMService = new MockVGMService();
             HardwareService = new MockHardwareService();
+            UserApiService = new UserApiService();  // ← AJOUTER
+
         }
         // ── Optional: allow runtime re-registration ───────────
         public static void Register<T>(T instance)
@@ -43,6 +48,8 @@ namespace WeighBridge
             if (instance is IWeighmentService ws) WeighmentService = ws;
             else if (instance is IVGMService vs) VGMService = vs;
             else if (instance is IWeighbridgeHardwareService hs) HardwareService = hs;
+            else if (instance is IUserApiService us) UserApiService = us;  // ← AJOUTER
+
         }
     }
 }

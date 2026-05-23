@@ -5,5 +5,10 @@ namespace WeighBridge.Views.UserControls
     public partial class WeighmentHistoryControl : UserControl
     {
         public WeighmentHistoryControl() => InitializeComponent();
+
+        private void ComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+
+        }
     }
 }

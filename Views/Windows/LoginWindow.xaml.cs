@@ -24,7 +24,7 @@ namespace WeighBridge.Views.Windows
         {
             InitializeComponent();
             DataContext = new LoginViewModel();
-            // ← wire PasswordBox manually (can't use binding)
+
             PbPassword.PasswordChanged += (_, _) =>
             {
                 if (DataContext is LoginViewModel vm)
@@ -74,6 +74,7 @@ namespace WeighBridge.Views.Windows
 
             TbError.Visibility = Visibility.Collapsed;
         }
+
 
 
 

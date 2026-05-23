@@ -192,15 +192,17 @@
 
                 <!-- Operator ID -->
                 <TextBlock Text="OPERATOR ID" Style="{StaticResource InputLabelStyle}"/>
+                <!-- Operator ID -->
                 <TextBox x:Name="TbOperatorId"
-                         Style="{StaticResource DPTextBoxStyle}"
-                         Margin="0,4,0,14"
-                         BorderBrush="DarkGray"
-                         CaretBrush="LightGray"
-                         BorderThickness="0,0,0,2">
+         Style="{StaticResource DPTextBoxStyle}"
+         Text="{Binding OperatorId, UpdateSourceTrigger=PropertyChanged}"
+         Margin="0,4,0,14"
+         BorderBrush="DarkGray"
+         CaretBrush="LightGray"
+         BorderThickness="0,0,0,2">
                     <TextBox.Background>
                         <ImageBrush ImageSource="/Assets/Images/user-icon.png"
-                                    Stretch="None" AlignmentX="Left"/>
+                    Stretch="None" AlignmentX="Left"/>
                     </TextBox.Background>
                 </TextBox>
 

@@ -4,6 +4,8 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using WeighBridge.Models;
 using WeighBridge.ViewModels.Base;
+using System.IO;
+
 
 namespace WeighBridge.ViewModels
 {
@@ -21,6 +23,7 @@ namespace WeighBridge.ViewModels
         private string _containerNumber = string.Empty;
         private string _containerNumber2 = string.Empty;
         private string _material = string.Empty;
+        private string _containerNumberDual2 = string.Empty; // Second container for dual 20' mode
         private double _grossWeight = 0.0;
         private double _tareWeight = 0.0;
         private double _netWeight = 0.0;
@@ -34,13 +37,18 @@ namespace WeighBridge.ViewModels
         private int _dual20Step = 0;
         // ── Zodiac Authorization State ─────────────────────────────────────────
         private bool _isAuthorized = false;
+        private bool _isAuthorizedDual2 = false; // For second container in dual 20' mode
         private bool _isCheckingAuth = false;
+        private bool _isCheckingAuthDual2 = false;
         private string _authStatus = string.Empty;
+        private string _authStatusDual2 = string.Empty;
         private string _companyName = string.Empty;
         private string _bookingNumber = string.Empty;
         private string _containerType = string.Empty;
         private string _clientName = string.Empty;
         private double _zodiacTareWeight = 0.0;
+        private double _maxGrossWeight = 0.0;
+        private double? _declaredVGM = null;
         // Modèle de réponse Zodiac
         public class ZodiacAuthResponse
         {
@@ -56,23 +64,38 @@ namespace WeighBridge.ViewModels
             public string? BookingNumber { get; set; }
             public double TareWeight { get; set; }
             public double MaxGrossWeight { get; set; }
+            public double? DeclaredVGM { get; set; }
         }
         public bool IsAuthorized
         {
             get => _isAuthorized;
             set { SetProperty(ref _isAuthorized, value); RefreshAllCommands(); }
         }
+        public bool IsAuthorizedDual2
+        {
+            get => _isAuthorizedDual2;
+            set { SetProperty(ref _isAuthorizedDual2, value); RefreshAllCommands(); }
+        }
         public bool IsCheckingAuth
         {
             get => _isCheckingAuth;
             set { SetProperty(ref _isCheckingAuth, value); RefreshAllCommands(); }
         }
+        public bool IsCheckingAuthDual2
+        {
+            get => _isCheckingAuthDual2;
+            set { SetProperty(ref _isCheckingAuthDual2, value); RefreshAllCommands(); }
+        }
         public string AuthStatus { get => _authStatus; set => SetProperty(ref _authStatus, value); }
+        public string AuthStatusDual2 { get => _authStatusDual2; set => SetProperty(ref _authStatusDual2, value); }
         public string CompanyName { get => _companyName; set => SetProperty(ref _companyName, value); }
         public string BookingNumber { get => _bookingNumber; set => SetProperty(ref _bookingNumber, value); }
         public string ContainerType { get => _containerType; set => SetProperty(ref _containerType, value); }
         public string ClientName { get => _clientName; set => SetProperty(ref _clientName, value); }
         public double ZodiacTareWeight { get => _zodiacTareWeight; set => SetProperty(ref _zodiacTareWeight, value); }
+        public double MaxGrossWeight { get => _maxGrossWeight; set => SetProperty(ref _maxGrossWeight, value); }
+        public double? DeclaredVGM { get => _declaredVGM; set => SetProperty(ref _declaredVGM, value); }
+        public string ContainerNumberDual2 { get => _containerNumberDual2; set => SetProperty(ref _containerNumberDual2, value); }
 
         // ── Properties ────────────────────────────────────────────────────────
         public double LiveWeight { get => _liveWeight; set => SetProperty(ref _liveWeight, value); }
@@ -143,6 +166,7 @@ namespace WeighBridge.ViewModels
         public RelayCommand PrintImportTicketCommand { get; }
         public RelayCommand PrintVGMCommand { get; }
         public RelayCommand CheckAuthorizationCommand { get; }
+        public RelayCommand CheckAuthorizationDual2Command { get; }
         public RelayCommand StartSingleModeCommand { get; }
         public RelayCommand StartDual20Command { get; }
 
@@ -185,7 +209,11 @@ namespace WeighBridge.ViewModels
             _ = ConnectSignalRAsync();
             CheckAuthorizationCommand = new RelayCommand(
     async _ => await CheckAuthorizationAsync(),
-    _ => !string.IsNullOrWhiteSpace(VehicleNumber) && !IsCheckingAuth
+    _ => !string.IsNullOrWhiteSpace(ContainerNumber) && !IsCheckingAuth
+);
+            CheckAuthorizationDual2Command = new RelayCommand(
+    async _ => await CheckAuthorizationDual2Async(),
+    _ => !string.IsNullOrWhiteSpace(ContainerNumberDual2) && !IsCheckingAuthDual2
 );
         }
 
@@ -340,8 +368,9 @@ private async Task _weightReader_Reset()
                 http.DefaultRequestHeaders.Authorization =
                     new AuthenticationHeaderValue("Bearer", AppState.Token);
 
+                // Query by container number instead of plate number
                 var response = await http.GetAsync(
-                    $"http://localhost:5101/api/weighing/check-authorization?plate={VehicleNumber}");
+                    $"http://localhost:5101/api/weighing/check-container-authorization?containerNumber={ContainerNumber}");
 
                 var json = await response.Content.ReadFromJsonAsync<ZodiacAuthResponse>();
 
@@ -349,24 +378,36 @@ private async Task _weightReader_Reset()
                 {
                     //  NON AUTORISÉ
                     IsAuthorized = false;
-                    AuthStatus = json?.Reason ?? "Camion non autorisé";
-                    IsAuthStatusVisible = true; 
+                    AuthStatus = json?.Reason ?? "Non autorisé";
+                    IsAuthStatusVisible = true;
+                    // Clear all fields on failure
+                    DriverName = string.Empty;
+                    CompanyName = string.Empty;
+                    ContainerType = string.Empty;
+                    WeighmentType = "Import";
+                    ClientName = string.Empty;
+                    BookingNumber = string.Empty;
+                    ZodiacTareWeight = 0;
+                    MaxGrossWeight = 0;
+                    DeclaredVGM = null;
                 }
                 else
                 {
                     //  AUTORISÉ — remplissage automatique
                     IsAuthorized = true;
                     AuthStatus = "Autorisé par Zodiac";
-                    IsAuthStatusVisible = true; 
+                    IsAuthStatusVisible = true;
 
                     DriverName = json.DriverName ?? string.Empty;
                     CompanyName = json.CompanyName ?? string.Empty;
-                    ContainerNumber = json.ContainerNumber ?? string.Empty;
+                    ContainerNumber = json.ContainerNumber ?? ContainerNumber;
                     ContainerType = json.ContainerType ?? string.Empty;
                     WeighmentType = json.OperationType ?? "Import";
                     ClientName = json.ClientName ?? string.Empty;
                     BookingNumber = json.BookingNumber ?? string.Empty;
                     ZodiacTareWeight = json.TareWeight;
+                    MaxGrossWeight = json.MaxGrossWeight;
+                    DeclaredVGM = json.DeclaredVGM;
                 }
             }
             catch (Exception ex)
@@ -383,19 +424,63 @@ private async Task _weightReader_Reset()
             }
         }
 
+        private async Task CheckAuthorizationDual2Async()
+        {
+            IsCheckingAuthDual2 = true;
+            IsAuthorizedDual2 = false;
+            AuthStatusDual2 = "Vérification en cours…";
+
+            try
+            {
+                using var http = new HttpClient();
+                http.DefaultRequestHeaders.Authorization =
+                    new AuthenticationHeaderValue("Bearer", AppState.Token);
+
+                var response = await http.GetAsync(
+                    $"http://localhost:5101/api/weighing/check-container-authorization?containerNumber={ContainerNumberDual2}");
+
+                var json = await response.Content.ReadFromJsonAsync<ZodiacAuthResponse>();
+
+                if (json == null || !json.IsAuthorized)
+                {
+                    IsAuthorizedDual2 = false;
+                    AuthStatusDual2 = json?.Reason ?? "Non autorisé";
+                }
+                else
+                {
+                    IsAuthorizedDual2 = true;
+                    AuthStatusDual2 = "Autorisé par Zodiac";
+                }
+            }
+            catch (Exception ex)
+            {
+                IsAuthorizedDual2 = false;
+                AuthStatusDual2 = $"Erreur réseau : {ex.Message}";
+            }
+            finally
+            {
+                IsCheckingAuthDual2 = false;
+            }
+        }
+
         // ── Reset global (ajoute au ResetSingleMode et ResetDual20 existants) ──
         private void ResetAuthorization()
         {
             IsAuthorized = false;
+            IsAuthorizedDual2 = false;
             AuthStatus = string.Empty;
+            AuthStatusDual2 = string.Empty;
             VehicleNumber = string.Empty;
             DriverName = string.Empty;
             CompanyName = string.Empty;
             ContainerNumber = string.Empty;
+            ContainerNumberDual2 = string.Empty;
             ContainerType = string.Empty;
             ClientName = string.Empty;
             BookingNumber = string.Empty;
             ZodiacTareWeight = 0;
+            MaxGrossWeight = 0;
+            DeclaredVGM = null;
             WeighmentType = "Import";
             IsAuthStatusVisible = false;
 
@@ -420,6 +505,7 @@ private async Task _weightReader_Reset()
             NetWeightCtn1 = 0; NetWeightCtn2 = 0;
             GrossWeight = 0; TareWeight = 0;
             ContainerNumber2 = string.Empty;
+            ContainerNumberDual2 = string.Empty;
             LiveWeight = 0; IsStable = false;
             Stage = "EN ATTENTE";
             Status = "Prêt — placez le camion sur le pont";
@@ -441,7 +527,7 @@ private async Task _weightReader_Reset()
                     driverName = DriverName,
                     operationType = WeighmentType,
                     containerNumber = ContainerNumber,
-                    containerNumber2 = ContainerNumber2,
+                    containerNumber2 = IsDual20Mode ? ContainerNumberDual2 : ContainerNumber2,
                     containerType = ContainerType,
                     material = Material,
                     companyName = CompanyName,
@@ -484,13 +570,66 @@ private async Task _weightReader_Reset()
 
 
         // ── Print ─────────────────────────────────────────────────────────────
-        private void PrintTicket(string type)
+        private async void PrintTicket(string type)
         {
-            System.Windows.MessageBox.Show(
-                $"Ticket {type} — Conteneur : {ContainerNumber}\n" +
-                $"Véhicule : {VehicleNumber}\n" +
-                $"Brut : {GrossWeight:F2} t | Tare : {TareWeight:F2} t | Net : {NetWeight:F2} t",
-                $"Print {type} Ticket");
+            try
+            {
+                using var http = new HttpClient();
+                http.DefaultRequestHeaders.Authorization =
+                    new AuthenticationHeaderValue("Bearer", AppState.Token);
+
+                // Get the most recent weighing operation ID from history
+                var response = await http.GetAsync(
+                    $"http://localhost:5101/api/weighing/history?from={DateTime.Today:yyyy-MM-dd}&to={DateTime.Today.AddDays(1):yyyy-MM-dd}");
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    System.Windows.MessageBox.Show("Failed to fetch weighing history", "Error");
+                    return;
+                }
+
+                var history = await response.Content.ReadFromJsonAsync<List<WeighingHistoryItem>>();
+                if (history == null || !history.Any())
+                {
+                    System.Windows.MessageBox.Show("No weighing operations found", "Error");
+                    return;
+                }
+
+                // Get the most recent operation
+                var latestOperation = history.OrderByDescending(h => h.DateTime).First();
+
+                // Generate PDF ticket
+                var pdfResponse = await http.GetAsync(
+                    $"http://localhost:5101/api/weighing/{latestOperation.Id}/ticket-pdf");
+
+                if (!pdfResponse.IsSuccessStatusCode)
+                {
+                    System.Windows.MessageBox.Show("Failed to generate PDF ticket", "Error");
+                    return;
+                }
+
+                var pdfBytes = await pdfResponse.Content.ReadAsByteArrayAsync();
+                var tempFilePath = Path.Combine(Path.GetTempPath(), $"Ticket_{latestOperation.TicketNumber}_{DateTime.Now:yyyyMMdd_HHmmss}.pdf");
+                await File.WriteAllBytesAsync(tempFilePath, pdfBytes);
+
+                // Auto-open the PDF
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = tempFilePath,
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show($"Error generating ticket: {ex.Message}", "Error");
+            }
+        }
+
+        private class WeighingHistoryItem
+        {
+            public Guid Id { get; set; }
+            public string TicketNumber { get; set; } = string.Empty;
+            public DateTime DateTime { get; set; }
         }
 
         // ── Helpers ───────────────────────────────────────────────────────────
@@ -500,7 +639,8 @@ private async Task _weightReader_Reset()
             StartDual20Command?.RaiseCanExecuteChanged();
             ConfirmSingleModeCommand?.RaiseCanExecuteChanged();
             ConfirmDual20Command?.RaiseCanExecuteChanged();
-            CheckAuthorizationCommand?.RaiseCanExecuteChanged(); 
+            CheckAuthorizationCommand?.RaiseCanExecuteChanged();
+            CheckAuthorizationDual2Command?.RaiseCanExecuteChanged();
 
         }
         private bool _isAuthStatusVisible = false;
